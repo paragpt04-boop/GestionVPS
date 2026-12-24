@@ -2,6 +2,6 @@
 [Service]
 EnvironmentFile=/opt/jsus/gestionvps/etc/gestionvps.env
 LoadCredential=center-vpn:/etc/jsus-center/vpn
-# Solo Nginx llega a esta API. Comprobar antes la ruta de uvicorn con: systemctl cat gestionvps-api
+# Solo Nginx llega a esta API. Sustituye al oyente 10.66.66.1:8443.
 ExecStart=
-ExecStart=/opt/jsus/gestionvps/venv/bin/uvicorn api:app --host 127.0.0.1 --port 8143 --no-access-log --no-proxy-headers
+ExecStart=/opt/jsus/gestionvps/app/venv/bin/uvicorn api:app --host 127.0.0.1 --port 8143 --no-access-log --no-proxy-headers

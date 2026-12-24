@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a101b">
+<title>GestiónVPS · RED JSUS</title>
+<link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="app.css">
+<script src="qrcode.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div><h1>GestiónVPS</h1><p id="server" class="muted">Clientes y planes de tu VPN</p></div>
+  <span id="fresh" class="pill" role="status">Conectando…</span>
+  <button id="reload" class="btn" type="button">Actualizar</button>
+</header>
+<nav id="tabs" class="tabs" aria-label="Secciones"></nav>
+<p id="error" class="error" role="alert" hidden></p>
+<main id="view"></main>
+<noscript>Activa JavaScript para usar este panel.</noscript>
+</body>
+</html>

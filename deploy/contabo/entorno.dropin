@@ -1,0 +1,3 @@
+# Igual para gestionvps-agent.service.d/zz-webapp.conf y gvps-qos.service.d/zz-webapp.conf
+[Service]
+EnvironmentFile=/opt/jsus/gestionvps/etc/gestionvps.env

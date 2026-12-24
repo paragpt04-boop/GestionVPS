@@ -1,23 +1,19 @@
-# GestionVPS · Miami
+# GestionVPS
 
-Panel Android nativo (Kotlin, Compose, Android 8.0+) y API HTTPS para administrar WireGuard. El repositorio nunca contiene claves privadas ni contraseñas. La APK no utiliza SSH.
+WebApp instalable (PWA) y API para administrar WireGuard, dentro del panel RED JSUS en Contabo. Instalación y migración en [docs/WEBAPP.md](docs/WEBAPP.md). El repositorio nunca contiene claves privadas ni contraseñas. La APK Android se retiró en diciembre de 2026; su código sigue en el historial de Git (hasta el commit `253fd3e`).
 
 ## Arquitectura
 
-- `android/`: interfaz en español, dashboard con consulta cada 5 s, indicadores de actividad junto al menú del cliente, planes, recargas, renovaciones, velocidades, suspensión, claves, exportación `.conf`, QR local, auditoría y diagnósticos. Formularios amplios y GB sin ceros decimales innecesarios. Ver [interfaz y estados](docs/INTERFACE.md). Sesiones en memoria y pantalla protegida contra capturas.
+- `web/static/`: interfaz en HTML, CSS y JavaScript sin compilación, con consulta cada 5 s, lista de clientes, planes, perfiles `.conf` y QR local.
 - `backend/api.py`: FastAPI sin privilegios, HTTPS en 8443, credenciales administrativas independientes, contraseñas scrypt, tokens opacos con caducidad de una hora, cierre de sesión y limitación persistente de intentos.
 - `backend/agent.py`: agente local privilegiado accesible solo por socket Unix al usuario de la API. Validación estricta, comandos sin shell, SQLite, muestreo y aplicación de planes cada 5 s, respaldo y journal de reversión antes de modificar WireGuard.
 - `backend/plans.py`: catálogo y contratos persistentes, GB de subida + descarga, días o meses naturales, suspensión automática y calendario fijo de facturación. Ver [reglas y ejemplos](docs/PLANS.md).
 - `backend/qos.py`: HTB por IP en wg0 e ifb-wg0. Acepta el formato original de una IP por línea (2/1 Mbps) y el extendido `IP descarga subida`. Actualiza clases sin destruir toda la cola.
 - SQLite se eligió para un solo VPS y un escritor serializado, con menos consumo y administración que PostgreSQL. No ejecutar múltiples agentes ni trabajadores que escriban directamente en sus archivos.
 
-## Compilación
-
-JDK 17, Android SDK 35 y Gradle 8.11.1. Desde `android/`: `gradle :app:assembleDebug :app:lintDebug`. GitHub Actions instala las mismas versiones y publica un APK de prueba instalable. La firma debug de CI no es una identidad permanente de producción: para actualizaciones estables se debe configurar un keystore privado de release, fuera del repositorio y en secretos de CI. No se promete identidad binaria entre builds ni compatibilidad con todos los fabricantes sin pruebas en dispositivos.
-
 ## Instalación del servidor
 
-Consultar `docs/OPERATIONS.md`. La instalación requiere revisar y respaldar el servidor existente. No ejecutar en otro VPS. API: `https://107.178.51.31:8443`. El certificado público de la CA de esta instalación se incorpora en `android/app/src/main/res/raw/miami_ca.crt`; la CA privada permanece protegida en el VPS. Nunca desactivar la validación TLS o el hostname.
+En Contabo, seguir [docs/WEBAPP.md](docs/WEBAPP.md). `docs/OPERATIONS.md` y `deploy/install.sh` corresponden a la instalación original de Miami y se conservan como referencia.
 
 ## Pruebas
 

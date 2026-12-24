@@ -1,0 +1,42 @@
+# Añadir a la copia VIVA de /etc/nginx/snippets/jsus-center.conf (las copias del PC están desfasadas).
+location = /_center_check_vpn {
+    internal;
+    proxy_pass http://unix:/run/jsus-center/gate.sock:/check/vpn;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_set_header Cookie "jsus_icc_sesion=$cookie_jsus_icc_sesion";
+}
+location = /control/gestionvps { return 302 /control/gestionvps/; }
+location ^~ /control/gestionvps/api/ {
+    access_log off;
+    client_max_body_size 8k;
+    proxy_read_timeout 100s;
+    set $center_method "$request_method:$http_origin";
+    set $center_ok 0;
+    if ($request_method ~ "^(GET|HEAD)$") { set $center_ok 1; }
+    if ($center_method ~ "^(POST|PUT|DELETE):https://157\.173\.201\.199:9444$") { set $center_ok 1; }
+    if ($center_ok = 0) { return 403; }
+    auth_request /_center_check_vpn;
+    auth_request_set $proof_vpn $upstream_http_x_center_proof;
+    proxy_set_header X-Center-Proof $proof_vpn;
+    proxy_set_header Authorization "";
+    proxy_set_header Cookie "";
+    proxy_set_header X-Sesion "";
+    proxy_hide_header Strict-Transport-Security;
+    proxy_pass http://127.0.0.1:8143/;
+}
+location ^~ /control/gestionvps/ {
+    access_log off;
+    auth_request /_center_check;
+    error_page 401 = @gestionvps_login;
+    alias /opt/jsus/gestionvps/app/web/static/;
+    index index.html;
+    disable_symlinks on;
+    types { text/html html; text/css css; text/javascript js; image/png png; application/manifest+json webmanifest; }
+    sub_filter '</body>' '<script src="/control/bridge.js"></script></body>';
+    add_header Cache-Control "private, no-cache" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'" always;
+}
+location @gestionvps_login { return 302 /control/; }

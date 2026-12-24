@@ -196,18 +196,27 @@ function summary(s){
     h('p',{class:'muted'},s.expires?'Vence '+when(s.expires):'Sin vencimiento'),
     s.blocked_reason&&h('p',{class:'bad'},REASON[s.blocked_reason]||s.blocked_reason));
 }
-function clientCard(c){
-  const old=stale(),label=c.suspended?'Suspendido':old?'Sin actualizar':c.active?'Activo ahora':'Inactivo';
-  return h('article',{class:'card client'},
-    h('div',{class:'row'},h('div',{class:'grow'},h('h3',{},c.name),h('p',{class:'muted'},c.ip)),h('span',{class:'pill '+(c.suspended?'off':old?'old':c.active?'on':''),title:'Estimado por tráfico reciente o conexión en los últimos 3 minutos'},label)),
-    summary(c.subscription),
-    h('p',{class:'muted'},`Velocidad ↓ ${c.download_mbps} · ↑ ${c.upload_mbps} Mbps`,h('br'),`Tráfico ↓ ${gb(c.sent_bytes)} · ↑ ${gb(c.received_bytes)}`),
-    h('div',{class:'row'},h('button',{class:'btn grow',type:'button','data-k':'p'+c.id,disabled:c.suspended||!c.profile_available,onclick:()=>open(()=>profile(c.id))},'Archivo y QR'),
-      h('button',{class:'btn',type:'button','data-k':'m'+c.id,'aria-label':'Acciones de '+c.name,onclick:()=>menu(state.data?.clients.find(x=>x.id===c.id)||c)},'Acciones')));
+function clientRow(c){
+  const old=stale(),label=c.suspended?'Suspendido':old?'Sin actualizar':c.active?'Activo ahora':'Inactivo',s=c.subscription;
+  const live=()=>state.data?.clients.find(x=>x.id===c.id)||c;
+  const act=(key,text,fn,props={})=>h('button',{class:'btn small',type:'button','data-k':key+c.id,'aria-label':`${text} · ${c.name}`,onclick:fn,...props},text);
+  const cell=(name,...content)=>h('td',{'data-label':name},...content);
+  return h('tr',{},
+    h('th',{scope:'row'},h('span',{class:'name'},c.name),h('span',{class:'muted'},c.ip)),
+    cell('Estado',h('span',{class:'pill '+(c.suspended?'off':old?'old':c.active?'on':''),title:'Última conexión: '+when(c.last_handshake)},label)),
+    cell('Plan',h('span',{class:'line'},s?s.name:'Sin plan'),s?.blocked_reason&&h('span',{class:'line bad'},REASON[s.blocked_reason]||s.blocked_reason)),
+    cell('Saldo',s?.quota_bytes!=null?[h('span',{class:'line'},`${gb(s.remaining_bytes)} de ${gb(s.quota_bytes)}`),h('progress',{max:s.quota_bytes,value:s.remaining_bytes,'aria-label':'Saldo disponible'})]:'Sin límite'),
+    cell('Vence',s?.expires?new Date(s.expires*1000).toLocaleDateString('es',{day:'2-digit',month:'short',year:'numeric'}):'—'),
+    cell('Velocidad',h('span',{class:'line'},`↓ ${c.download_mbps} Mbps`),h('span',{class:'line'},`↑ ${c.upload_mbps} Mbps`)),
+    cell('Consumo',h('span',{class:'line'},'↓ '+gb(c.sent_bytes)),h('span',{class:'line'},'↑ '+gb(c.received_bytes))),
+    h('td',{class:'acts'},h('div',{},
+      act('p','QR',()=>open(()=>profile(c.id)),{disabled:c.suspended||!c.profile_available}),
+      act('s','Plan',()=>subscription(live())),act('e','Editar',()=>clientForm(live())),
+      act('m','Más',()=>menu(live()),{'aria-label':'Acciones de '+c.name}))));
 }
 function clientList(){
   const q=state.query.trim().toLowerCase(),list=state.data.clients.filter(c=>c.name.toLowerCase().includes(q)||c.ip.includes(q));
-  return list.length?h('div',{class:'grid'},list.map(clientCard)):h('div',{class:'card muted'},state.data.clients.length?'Ningún cliente coincide con la búsqueda.':'Todavía no hay clientes. Crea el primero con «Nuevo cliente».');
+  return list.length?h('div',{class:'card listbox'},h('table',{class:'clients'},h('thead',{},h('tr',{},['Cliente','Estado','Plan','Saldo','Vence','Velocidad','Consumo','Acciones'].map(t=>h('th',{scope:'col'},t)))),h('tbody',{},list.map(clientRow)))):h('div',{class:'card muted'},state.data.clients.length?'Ningún cliente coincide con la búsqueda.':'Todavía no hay clientes. Crea el primero con «Nuevo cliente».');
 }
 const ACTIONS={create:'Cliente creado',update:'Cliente actualizado',suspend:'Acceso suspendido',activate:'Acceso reactivado',delete:'Cliente eliminado',rotate:'Claves renovadas',export_profile:'Perfil consultado',import_existing:'Configuración importada',subscription:'Suscripción modificada',plan_create:'Plan creado',plan_update:'Plan actualizado',plan_archive:'Plan archivado',plan_blocked:'Suspendido por el plan',plan_restored:'Restaurado por el plan',enforce:'Revisión de planes'};
 const views={

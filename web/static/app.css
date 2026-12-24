@@ -21,7 +21,9 @@ h1,h2,h3,p{margin:0}h1{font-size:20px}h2{font-size:17px}h3{font-size:16px;overfl
 .kpis{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
 .kpis .card b{display:block;font-size:22px;margin-top:4px}
-.client{display:flex;flex-direction:column;gap:10px}.client .row:last-child{margin-top:auto}
+.listbox{padding:4px 16px;overflow-x:auto}.clients td,.clients th{vertical-align:middle;padding:10px 12px 10px 0}.clients td{white-space:normal}.clients td[data-label=Velocidad],.clients td[data-label=Consumo]{white-space:nowrap}.clients tbody tr:last-child>*{border-bottom:0}
+.clients tbody th{color:var(--text);font-size:14px;white-space:normal;min-width:110px;max-width:220px}.name,.line{display:block;overflow-wrap:anywhere}.name+.muted{font-weight:400}
+.clients progress{min-width:90px;height:5px}.acts>div{display:flex;gap:6px}.clients .acts{padding-right:0}.btn.small{min-height:34px;padding:5px 10px;font-size:13px}
 .alert{border-color:var(--warn);color:var(--warn)}
 progress{width:100%;height:7px;appearance:none;border:0;border-radius:9px;overflow:hidden;background:var(--raised);display:block;margin:6px 0}
 progress::-webkit-progress-bar{background:var(--raised)}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
@@ -38,3 +40,9 @@ dialog header,dialog footer{padding:15px 18px}dialog footer{display:flex;justify
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .qr{background:#fff;border-radius:12px;padding:6px;max-width:300px;width:100%;margin:auto;display:block}
 @media(max-width:560px){#fresh{display:none}.top{padding-top:12px}}
+@media(max-width:900px){
+.listbox{padding:0 14px}.clients,.clients tbody{display:block}.clients thead{display:none}
+.clients tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;padding:14px 0;border-bottom:1px solid var(--line)}.clients tbody tr:last-child{border-bottom:0}
+.clients tr>*{border:0;padding:0;white-space:normal;min-width:0}.clients tbody th{max-width:none;grid-column:span 2}
+.clients td[data-label]:not([data-label=Estado])::before{content:attr(data-label);display:block;color:var(--muted);font-size:12px}
+.clients td[data-label=Estado]{justify-self:end}.clients .acts{grid-column:1/-1}.acts .btn{flex:1;min-height:42px}}

@@ -1,6 +1,6 @@
 # WebApp de GestiónVPS en Contabo
 
-`web/static/` sustituye a la APK dentro de RED JSUS (`/control/gestionvps/`). Es HTML, CSS y JavaScript sin compilación. Usa la misma API y el mismo agente. La APK sigue funcionando con Miami hasta que se retire.
+`web/static/` sustituye a la APK dentro de RED JSUS (`/control/gestionvps/`). Es HTML, CSS y JavaScript sin compilación. Usa la misma API y el mismo agente. El código de la APK se retiró del repositorio en diciembre de 2026.
 
 **Estado:** instalada en Contabo el 2026-12-24 (commit `7b00b1f`). Pendiente: prueba con la sesión real del titular y migración de clientes. `gate.py` y `native.js` del servidor llevan cambios que las copias de `unificado/` no tienen: incorporarlos antes de volver a publicar el panel.
 

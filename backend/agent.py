@@ -16,14 +16,15 @@ import threading
 import time
 import uuid
 
+import config
 from domain import delta, validate_client
 from qos import apply as apply_qos, parse as parse_qos
 import plans
 
-ROOT = pathlib.Path('/var/lib/gestionvps-agent')
-WG = pathlib.Path('/etc/wireguard/wg0.conf')
-QOS = pathlib.Path('/etc/wireguard/qos-clientes.txt')
-CLIENTS = pathlib.Path('/etc/wireguard/clientes')
+ROOT = config.AGENT_STATE
+WG = config.WG_DIR/(config.INTERFACE+'.conf')
+QOS = config.WG_DIR/'qos-clientes.txt'
+CLIENTS = config.WG_DIR/'clientes'
 LOCK = threading.RLock()
 
 def command(*args, input=None):
@@ -51,10 +52,10 @@ def fields(text):
     return dict(re.findall(r'(?m)^\s*(\w+)\s*=\s*(.*?)\s*$', text))
 
 def sync_runtime():
-    stripped = command('wg-quick','strip','wg0')
+    stripped = command('wg-quick','strip',config.INTERFACE)
     path = ROOT/'sync.conf'
     atomic(path, stripped+'\n')
-    try: command('wg','syncconf','wg0',str(path))
+    try: command('wg','syncconf',config.INTERFACE,str(path))
     finally: path.unlink(missing_ok=True)
 
 def audit(c, action, client=None):
@@ -62,6 +63,8 @@ def audit(c, action, client=None):
 
 def initialize():
     os.umask(0o077); ROOT.mkdir(mode=0o700, exist_ok=True)
+    CLIENTS.mkdir(mode=0o700, exist_ok=True)
+    if not QOS.exists(): atomic(QOS, '')
     with db() as c:
         c.executescript('''
         CREATE TABLE IF NOT EXISTS clients(
@@ -94,7 +97,7 @@ def initialize():
         c.execute('PRAGMA user_version=3')
     recover()
     with db() as c:
-        if c.execute('SELECT count(*) FROM clients').fetchone()[0]: return
+        if not config.IMPORT_EXISTING or c.execute('SELECT count(*) FROM clients').fetchone()[0]: return
         rates={ip:(down,up) for ip,down,up in parse_qos(QOS.read_text())}
         profiles = {}
         for profile in CLIENTS.glob('*.conf'):
@@ -103,7 +106,7 @@ def initialize():
             profiles[address]=profile
         for block in blocks(WG.read_text())[1:]:
             f=fields(block); ip=f['AllowedIPs'].split('/')[0].strip()
-            if not re.fullmatch(r'10\.5\.0\.(?:[0-9]{1,3})',ip) or ',' in f['AllowedIPs']:
+            if ',' in f['AllowedIPs'] or ip not in {config.host(n) for n in range(2,255)}:
                 raise RuntimeError('Existing peer requires manual migration')
             profile=profiles.get(ip)
             name=profile.stem if profile else 'cliente-'+ip.split('.')[-1]
@@ -141,7 +144,7 @@ def public(row, subscription=None):
 def collect():
     boot=pathlib.Path('/proc/sys/kernel/random/boot_id').read_text().strip()
     # dump includes private server key on its first line: never log or return it.
-    lines=command('wg','show','wg0','dump').splitlines()[1:]
+    lines=command('wg','show',config.INTERFACE,'dump').splitlines()[1:]
     with db() as c:
         day=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
         for line in lines:
@@ -154,9 +157,17 @@ def collect():
                       (rx,tx,dr,dt,boot,handshake,row['id']))
             c.execute('INSERT INTO traffic VALUES(?,?,?,?) ON CONFLICT(day,client_id) DO UPDATE SET rx=rx+excluded.rx,tx=tx+excluded.tx',(day,row['id'],dr,dt))
 
+def check_runtime():
+    """syncconf drops peers missing from the file: refuse if someone added one by hand."""
+    with db() as c: known={r[0] for r in c.execute('SELECT public_key FROM clients')}
+    known.update(fields(b).get('PublicKey') for b in blocks(WG.read_text())[1:])
+    extra=set(command('wg','show',config.INTERFACE,'peers').split())-known
+    if extra: raise ValueError(f'Hay {len(extra)} conexiones activas que no están guardadas en la configuración de WireGuard. No se ha cambiado nada.')
+
 def mutate(op, data, sample=True):
     # Serialize runtime and database changes; recovery journal covers process crashes.
     if sample: collect()
+    check_runtime()
     c=db(); c.execute('BEGIN IMMEDIATE')
     journal=ROOT/'pending.json'
     info=None
@@ -173,11 +184,11 @@ def mutate(op, data, sample=True):
             used={row[0] for row in c.execute('SELECT ip FROM clients WHERE deleted=0')}
             for b in blocks(WG.read_text())[1:]:
                 used.update(ip.strip().split('/')[0] for ip in fields(b).get('AllowedIPs','').split(','))
-            ip=next((f'10.5.0.{n}' for n in range(2,255) if f'10.5.0.{n}' not in used),None)
+            ip=next((config.host(n) for n in range(2,255) if config.host(n) not in used),None)
             if not ip: raise ValueError('No hay direcciones disponibles')
             private=command('wg','genkey'); key=command('wg','pubkey',input=private+'\n')
             profile=CLIENTS/(identifier+'.conf')
-            new_profile=f'[Interface]\nPrivateKey = {private}\nAddress = {ip}/32\nDNS = 1.1.1.1\n\n[Peer]\nPublicKey = {command("wg","show","wg0","public-key")}\nEndpoint = 107.178.51.31:51820\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n'
+            new_profile=f'[Interface]\nPrivateKey = {private}\nAddress = {ip}/32\nDNS = {config.DNS}\n\n[Peer]\nPublicKey = {command("wg","show",config.INTERFACE,"public-key")}\nEndpoint = {config.ENDPOINT}\nAllowedIPs = 0.0.0.0/0\nPersistentKeepalive = 25\n'
             c.execute('INSERT INTO clients(id,name,ip,public_key,profile,down,up) VALUES(?,?,?,?,?,?,?)',(identifier,name,ip,key,str(profile),down,up))
             if data.get('plan_id'):
                 created=c.execute('SELECT * FROM clients WHERE id=?',(identifier,)).fetchone()
@@ -277,9 +288,9 @@ def dispatch(request):
                 clients=[public(r,plans.status(c,r)) for r in rows]
                 history=[dict(r) for r in c.execute('SELECT day,sum(rx) received_bytes,sum(tx) sent_bytes FROM traffic GROUP BY day ORDER BY day DESC LIMIT 30')]
             services={}
-            for name in ['wg-quick@wg0','wg-qos']:
+            for name in config.SERVICES:
                 services[name]=subprocess.run(['systemctl','is-active',name],capture_output=True,text=True).stdout.strip()
-            return {'server':'Miami','timestamp':int(time.time()),'clients':clients,
+            return {'server':config.SERVER_NAME,'timestamp':int(time.time()),'clients':clients,
                     'services':services,'history':history,'load':os.getloadavg()[0],
                     'uptime_seconds':float(pathlib.Path('/proc/uptime').read_text().split()[0]),
                     'alerts':[{'severity':'warning','message':f'{k}: {v}'} for k,v in services.items() if v!='active']+
@@ -302,8 +313,8 @@ def dispatch(request):
                 return [dict(r) for r in c.execute('SELECT day,rx received_bytes,tx sent_bytes FROM traffic WHERE client_id=? ORDER BY day DESC LIMIT 365',(data['id'],))]
         if op=='diagnostics':
             return {name:command(*args) for name,args in {
-                'download':['tc','-s','class','show','dev','wg0'],
-                'upload':['tc','-s','class','show','dev','ifb-wg0'],
+                'download':['tc','-s','class','show','dev',config.INTERFACE],
+                'upload':['tc','-s','class','show','dev',config.IFB],
                 'forwarding':['sysctl','net.ipv4.ip_forward']}.items()}
         raise ValueError('Operación no permitida')
 
@@ -332,7 +343,7 @@ if __name__=='__main__':
     lock=open(ROOT/'agent.lock','w'); fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     initialize()
     with LOCK: collect();enforce()
-    sock=pathlib.Path('/run/gestionvps/agent.sock'); sock.unlink(missing_ok=True)
+    sock=pathlib.Path(config.SOCKET); sock.unlink(missing_ok=True)
     server=socketserver.UnixStreamServer(str(sock),Handler)
     os.chown(sock,0,grp.getgrnam('gestionvps').gr_gid); os.chmod(sock,0o660)
     threading.Thread(target=sampler,daemon=True).start()

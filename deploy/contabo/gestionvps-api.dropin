@@ -1,0 +1,7 @@
+# /etc/systemd/system/gestionvps-api.service.d/contabo.conf
+[Service]
+EnvironmentFile=/etc/gestionvps/gestionvps.env
+LoadCredential=center-vpn:/etc/jsus-center/vpn
+# Solo Nginx, en el propio servidor, llega a esta API.
+ExecStart=
+ExecStart=/opt/gestionvps/venv/bin/uvicorn api:app --host 127.0.0.1 --port 8143 --no-access-log --no-proxy-headers

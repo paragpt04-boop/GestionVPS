@@ -1,5 +1,7 @@
 # GestionVPS · Miami
 
+> **WebApp:** la interfaz web que sustituye a la APK está en `web/`. Instalación y migración de clientes en [docs/WEBAPP.md](docs/WEBAPP.md).
+
 Panel Android nativo (Kotlin, Compose, Android 8.0+) y API HTTPS para administrar WireGuard. El repositorio nunca contiene claves privadas ni contraseñas. La APK no utiliza SSH.
 
 ## Arquitectura

@@ -2,17 +2,17 @@
 import hashlib
 import hmac
 import json
-import os
-import pathlib
 import secrets
 import socket
 import sqlite3
 import time
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from center import verify as center_verify
+from config import API_STATE, SOCKET
 from pydantic import BaseModel, Field, StrictInt
 
-STATE=pathlib.Path(os.environ.get('GESTIONVPS_API_STATE','/var/lib/gestionvps-api'))
-app=FastAPI(title='GestionVPS',version='0.2.0',docs_url=None,redoc_url=None,openapi_url=None)
+STATE=API_STATE
+app=FastAPI(title='GestionVPS',version='0.4.0',docs_url=None,redoc_url=None,openapi_url=None)
 
 def database():
     c=sqlite3.connect(STATE/'auth.sqlite',timeout=15); c.row_factory=sqlite3.Row
@@ -42,7 +42,12 @@ class Subscription(BaseModel):
     plan_id: str | None=Field(default=None,max_length=64)
     bytes: StrictInt | None=Field(default=None,ge=1000000,le=1000000000000000)
 
-def authenticate(authorization: str=Header(default='')):
+def authenticate(request: Request,authorization: str=Header(default=''),
+                 x_center_proof: str=Header(default=''),x_gestionvps: str=Header(default='')):
+    # RED JSUS session, asserted by its gateway. The extra header blocks cross-site forms.
+    if x_center_proof and center_verify(x_center_proof):
+        if request.method not in ('GET','HEAD') and x_gestionvps!='web': raise HTTPException(403,'Solicitud no permitida')
+        return ''
     if not authorization.startswith('Bearer '): raise HTTPException(401,'Inicia sesión')
     digest=hashlib.sha256(authorization[7:].encode()).hexdigest()
     with database() as c:
@@ -53,7 +58,7 @@ def authenticate(authorization: str=Header(default='')):
 def rpc(op,data=None):
     try:
         with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
-            s.settimeout(90); s.connect('/run/gestionvps/agent.sock')
+            s.settimeout(90); s.connect(SOCKET)
             s.sendall((json.dumps({'op':op,'data':data or {}})+'\n').encode())
             response=json.loads(s.makefile('rb').readline(2*1024*1024))
         if not response['ok']: raise HTTPException(400,response['error'])
@@ -72,7 +77,7 @@ async def headers(request:Request,call_next):
     return response
 
 @app.get('/health')
-def health(): return {'status':'ok','version':'0.2.0'}
+def health(): return {'status':'ok','version':'0.4.0'}
 
 @app.post('/login')
 def login(body:Login,request:Request):

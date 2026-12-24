@@ -9,7 +9,7 @@ class Transactions(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         root=pathlib.Path(self.temp.name)
-        self.patches=[patch.object(agent,'ROOT',root/'state'),patch.object(agent,'WG',root/'wg0.conf'),patch.object(agent,'QOS',root/'qos.txt'),patch.object(agent,'CLIENTS',root/'clients'),patch.object(agent,'collect')]
+        self.patches=[patch.object(agent,'ROOT',root/'state'),patch.object(agent,'WG',root/'wg0.conf'),patch.object(agent,'QOS',root/'qos.txt'),patch.object(agent,'CLIENTS',root/'clients'),patch.object(agent,'collect'),patch.object(agent,'check_runtime')]
         for p in self.patches:p.start()
         agent.CLIENTS.mkdir()
         agent.WG.write_text('[Interface]\nPrivateKey = fake-server\nAddress = 10.5.0.1/24\n\n[Peer]\nPublicKey = fake-client\nAllowedIPs = 10.5.0.2/32\nPresharedKey = fake-test-only\n')

@@ -23,8 +23,8 @@ import plans
 
 ROOT = config.AGENT_STATE
 WG = config.WG_DIR/(config.INTERFACE+'.conf')
-QOS = config.WG_DIR/'qos-clientes.txt'
-CLIENTS = config.WG_DIR/'clientes'
+QOS = config.QOS_FILE
+CLIENTS = config.CLIENTS_DIR
 LOCK = threading.RLock()
 
 def command(*args, input=None):

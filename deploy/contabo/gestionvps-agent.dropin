@@ -1,5 +1,0 @@
-# /etc/systemd/system/gestionvps-agent.service.d/contabo.conf
-[Unit]
-After=wg-quick@wg-cli.service
-[Service]
-EnvironmentFile=/etc/gestionvps/gestionvps.env

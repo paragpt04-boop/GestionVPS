@@ -12,41 +12,47 @@ python web/dev.py            # http://127.0.0.1:8099/control/gestionvps/
 node web/tests/app.test.cjs  # en otra terminal, con Playwright
 ```
 
-## Diseño en Contabo
+## Contabo: lo que ya existe
 
-- **Interfaz propia `wg-cli`**, red `10.5.0.0/24`, la misma que en Miami. No usa `wg0` ni la red `10.66.66.0/24` del router. Puerto `51821/udp` (asumido libre).
-- La API escucha solo en `127.0.0.1:8143` (asumido libre). Nginx la publica en 9444 tras validar la sesión de RED JSUS.
-- Los datos del servidor están en `/etc/gestionvps/gestionvps.env`. Sin ese archivo, el backend conserva los valores de Miami.
-- `GESTIONVPS_IMPORT_EXISTING=0` deja intactas las conexiones que ya existan en la interfaz.
-- El agente no aplica cambios si detecta una conexión activa que no esté guardada en la configuración, porque la perdería.
+Comprobado en solo lectura el 2026-12-24. `/opt/jsus/gestionvps` ejecuta el mismo backend que Miami; solo cambian valores fijos, que ahora van en `gestionvps.env`. Tiene 0 clientes.
 
-## Antes de instalar
+| Elemento | Valor |
+|---|---|
+| Interfaz y puerto | `wg-gvps`, `51830/udp`, abierto en ufw |
+| Red | `10.70.0.0/24` |
+| Servicios | `gestionvps-api`, `gestionvps-agent`, `gvps-qos` |
+| Túneles que no se tocan | `wg-pc` (10.66.66.0/24) y `wg-mikrotik` (10.88.88.0/30) |
 
-Contabo ya tiene una instalación en `/opt/jsus/gestionvps` con los servicios `gestionvps-api` y `gestionvps-agent`. Comprobar en solo lectura sus unidades, rutas, base de datos y quién usa el puerto 8443. Decidir si se sustituye. No ejecutar `deploy/install.sh` en Contabo: está escrito para Miami.
+No ejecutar `deploy/install.sh` en Contabo: está escrito para Miami.
 
-## Cambios en el panel
+## Instalar la WebApp
 
-1. `/etc/jsus-center/vpn`: clave aleatoria de 32 bytes, root 600. Añadir `LoadCredential=center-vpn:/etc/jsus-center/vpn` a `jsus-center.service`.
-2. `gate.py`: añadir `'/check/vpn'` a la lista de rutas permitidas.
-3. Nginx: `deploy/contabo/nginx-gestionvps.snippet`.
-4. Al final, en `nav.js`, cambiar el `null` de la entrada `vpn` por `'/control/gestionvps/'` y regenerar con `build.py`.
+1. Respaldo de `/opt/jsus/gestionvps`, `/etc/wireguard`, `/opt/jsus/control-center`, Nginx, unidades systemd y bases SQLite (con la copia en línea de SQLite).
+2. Copiar `backend/` y `web/` a `/opt/jsus/gestionvps/app/`. Crear `etc/gestionvps.env` y los drop-ins de `deploy/contabo/`. **Agente, API y `gvps-qos` necesitan el archivo de entorno**; sin él usarían los valores de Miami.
+3. Crear `/etc/jsus-center/vpn`: 32 bytes aleatorios, root 600. Añadir `LoadCredential=center-vpn:/etc/jsus-center/vpn` a `jsus-center.service`.
+4. En `gate.py`, añadir `'/check/vpn'` a las rutas permitidas.
+5. Añadir `nginx-gestionvps.snippet` a la configuración viva. `nginx -t` antes de recargar.
+6. Probar con un cliente temporal y eliminarlo.
+7. Cambiar el menú: en `nav.js`, el `null` de `vpn` por `'/control/gestionvps/'` y regenerar con `build.py`.
+
+**Reversión:** restaurar esos archivos y recargar los servicios.
+
+No crear clientes definitivos en Contabo antes de migrar: la migración sustituye la base, la red y la clave de `wg-gvps`.
 
 ## Migrar los clientes de Miami
 
-| Dato | ¿Se conserva? |
-|---|---|
-| Nombre, plan, saldo, vencimiento, historial, velocidad | Sí, están en `state.sqlite` |
-| IP, claves y PSK | Sí |
-| Clave del servidor | Sí, se usa en `wg-cli` |
-| Dirección del servidor (Endpoint) | Cambia: la app la escribe como IP de Miami, no como dominio |
-
-Las claves privadas de los clientes no están en la base, solo en `clientes/*.conf`. Hay que copiar ambos. Un cliente sin `.conf` guardado conserva su acceso, pero debe cambiar el Endpoint a mano.
-
-`tools/prepare_migration.py` crea los archivos de Contabo a partir de un respaldo, sin tocar servidores:
+Miami tiene 8 clientes, todos con `.conf` guardado y Endpoint por IP. Conservan nombre, plan, saldo, vencimiento, historial, velocidad, IP y claves. Solo cambia el Endpoint.
 
 ```sh
-sudo python3 tools/prepare_migration.py /root/respaldo-miami /root/migracion-contabo --endpoint 157.173.201.199:51821
+sudo python3 tools/prepare_migration.py /root/respaldo-miami /root/migracion-contabo --endpoint 157.173.201.199:51830
 ```
+
+La herramienta trabaja con un respaldo y crea una carpeta nueva. No toca servidores.
+
+- `wg-gvps` pasa a la clave de servidor de Miami y a la red `10.5.0.0/24`. Cambiar `GESTIONVPS_WG_NETWORK` y añadir en ufw el reenvío de `10.5.0.0/24` hacia `eth0`.
+- La conexión `10.5.0.8` de Miami no pertenece a GestiónVPS: da acceso a WinBox a través de Miami. No se copia y debe seguir allí.
+- En Miami hay servicios que escuchan en `10.5.0.1` (9720, 9721 y 49374). Un cliente migrado dejará de alcanzarlos en esa dirección. Comprobar quién los usa.
+- `et_miami` y `PCet` llegan a Miami desde la IP de Contabo. Averiguar por qué antes de migrarlos y dejarlos para el final.
 
 Orden:
 
@@ -54,8 +60,6 @@ Orden:
 2. Preparar e instalar la copia en Contabo. Miami sigue atendiendo a todos.
 3. Prueba con **un** cliente: cambiar solo su Endpoint. Comprobar conexión, IP de salida, velocidad y consumo.
 4. Corte: detener el agente de Miami, repetir la copia para no perder consumo y activar Contabo.
-5. Entregar los perfiles nuevos. Como transición, Miami puede reenviar su `51820/udp` a Contabo y los clientes no tocan nada, pero dependen de Miami mientras dure.
+5. Entregar los perfiles nuevos. Como transición, Miami puede reenviar el tráfico de esos clientes, pero su `51820/udp` también atiende a `10.5.0.8`: reenviar el puerto completo cortaría ese acceso.
 
-**Reversión:** hasta el paso 4, devolver el Endpoint del cliente de prueba. Después, quitar el reenvío y arrancar el agente de Miami. El consumo hecho en Contabo no vuelve solo a Miami.
-
-No atender el mismo cliente en los dos servidores a la vez: el consumo se contaría por separado.
+**Reversión:** hasta el paso 4, devolver el Endpoint del cliente de prueba. Después, arrancar el agente de Miami y devolver los Endpoint. El consumo hecho en Contabo no vuelve solo a Miami.

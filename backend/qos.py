@@ -4,7 +4,7 @@ import pathlib
 import subprocess
 import sys
 
-from config import IFB, INTERFACE, NETWORK, UNMANAGED_RATE, WG_DIR
+from config import IFB, INTERFACE, NETWORK, QOS_FILE, UNMANAGED_RATE
 
 def parse(text):
     rows = []
@@ -63,4 +63,4 @@ def apply(rows):
         run('tc','filter','add','dev',INTERFACE,'parent','ffff:','protocol','ip','prio','10','u32','match','u32','0','0','action','mirred','egress','redirect','dev',IFB)
 
 if __name__ == '__main__':
-    apply(parse((WG_DIR/'qos-clientes.txt').read_text()))
+    apply(parse(QOS_FILE.read_text()))

@@ -1,4 +1,4 @@
-# Añadir a /etc/nginx/snippets/jsus-center.conf, dentro del servidor de 9444.
+# Añadir a la copia VIVA de /etc/nginx/snippets/jsus-center.conf (las copias del PC están desfasadas).
 location = /_center_check_vpn {
     internal;
     proxy_pass http://unix:/run/jsus-center/gate.sock:/check/vpn;
@@ -29,7 +29,7 @@ location ^~ /control/gestionvps/ {
     access_log off;
     auth_request /_center_check;
     error_page 401 = @gestionvps_login;
-    alias /opt/gestionvps/web/static/;
+    alias /opt/jsus/gestionvps/app/web/static/;
     index index.html;
     disable_symlinks on;
     types { text/html html; text/css css; text/javascript js; image/png png; application/manifest+json webmanifest; }
